@@ -160,7 +160,12 @@ example : ((P → Q) → R) → ((Q → R) → P) → ((R → P) → Q) → P :=
 
 
 example : ((Q → P) → P) → (Q → R) → (R → P) → P :=
-  sorry
+  fun hQPP hQR hRP ↦ hQPP fun hQ ↦ hRP (hQR hQ)
 
 example (α : Type*) (P : α → Prop) (h : ¬ ∃ a : α, P a) : ∀ a : α, ¬ P a := by
-  sorry
+  intro a Pa
+  apply h
+  use a
+
+example (α : Type*) (P : α → Prop) (h : ¬ ∃ a : α, P a) : ∀ a : α, ¬ P a :=
+  fun a hPa ↦ h ⟨a, hPa⟩

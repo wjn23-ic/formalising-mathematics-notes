@@ -252,45 +252,35 @@ theorem mul_add (a b c : MyNat) : a * (b + c) = a * b + a * c := by
   | zero =>
     rw [zero_mul, zero_mul, zero_mul, zero_add]
   | succ n h =>
-    rw [succ_mul, succ_mul, succ_mul, h, add_assoc, add_assoc]
-    rw [add_comm (n*c) c]
-    rw [← add_assoc b c (n*c)] /- I'm surprised this not in notes backslashl-/
-    rw [add_comm (b+c) (n*c)]
-
-/- helper -/
-theorem abc_to_acb (a b c : MyNat) : a + b + c = a + c + b := by
-  rw [add_assoc, add_assoc, add_comm b c]
+    rw [succ_mul, succ_mul, succ_mul, h, add_assoc, add_comm b c,
+    ←add_assoc (n*c), ←add_comm b, add_assoc]
 
 theorem add_mul (a b c : MyNat) : (a + b) * c = a * c + b * c := by
   induction c with
   | zero =>
-    rw [mul_zero, mul_zero, mul_zero, zero_add]
-    /- how do you do this mult times again? rewrite multi?-/
+    rw [mul_zero, mul_zero, mul_zero, add_zero]
   | succ n h =>
-    rw [mul_succ, mul_succ, mul_succ, h]
-    rw [add_assoc, add_assoc]
-    rw [add_comm (b*n) b]
-    rw [← add_assoc a b (b*n)]
-    rw [add_comm (b*n) (a+b)]
+    rw [mul_comm, mul_add, mul_comm a, mul_comm b]
 
 theorem mul_assoc (a b c : MyNat) : a * b * c = a * (b * c) := by
   induction a with
   | zero =>
-    repeat rw [zero_mul]
+    rw [zero_mul, zero_mul, zero_mul]
   | succ n h =>
-    rw[succ_mul, succ_mul]
-    rw[<- h, add_mul]
+    rw [succ_mul, succ_mul, add_mul, h]
 
 theorem mul_one (a : MyNat) : a * succ zero = a := by
   induction a with
   | zero =>
-    rw[zero_mul]
+    rw [zero_mul]
   | succ n h =>
-    rw[mul_succ, mul_zero, zero_add]
+    rw [mul_succ, mul_zero, zero_add]
+
 theorem one_mul (a : MyNat) : succ zero * a = a := by
   induction a with
   | zero =>
-    rw[mul_zero]
+    rw [mul_zero]
   | succ n h =>
-    rw[succ_mul, zero_mul, zero_add]
+    rw [mul_comm, mul_one]
+
 end MyNat

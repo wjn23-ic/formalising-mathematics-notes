@@ -243,30 +243,63 @@ example : s ∩ t ⊆ s := by
   -- exact hs
 
 example : s ⊆ t → s ⊆ u → s ⊆ t ∩ u := by
-  intro sint sinu a hs
-  specialize sint hs
-  specialize sinu hs
-  constructor -- or exact ⟨sint, sinu⟩
-  · exact sint
-  · exact sinu
+  exact fun a a_1 ↦ Set.subset_inter a a_1
+  -- intro sint sinu a hs
+  -- specialize sint hs
+  -- specialize sinu hs
+  -- constructor -- or exact ⟨sint, sinu⟩
+  -- · exact sint
+  -- · exact sinu
 
 example : t ⊆ s → u ⊆ s → t ∪ u ⊆ s := by
-  sorry
+  exact fun a a_1 ↦ Set.union_subset a a_1
+  -- intro tsubs usubs a amemtu
+  -- rcases amemtu with hT | hU
+  -- · apply tsubs hT
+  -- · apply usubs hU
 
 example : s ⊆ t → u ⊆ v → s ∪ u ⊆ t ∪ v := by
-  sorry
+  exact fun a a_1 ↦ Set.union_subset_union a a_1
+  -- intro hST hUV a hSU
+  -- rcases hSU with hS | hU
+  -- · left
+  --   apply hST hS
+  -- · right
+  --   apply hUV hU
 
 example : s ⊆ t → u ⊆ v → s ∩ u ⊆ t ∩ v := by
-  sorry
+  exact fun hST hUV ↦ Set.inter_subset_inter hST hUV
+  -- or refine fun hST hUV a hSU ↦ ⟨hST hSU.left, hUV hSU.right⟩
+  -- intro hST hUV a hSU
+  -- rcases hSU with ⟨hS, hU⟩
+  -- constructor
+  -- · apply hST hS
+  -- · apply hUV hU
 
 example : ∅ ⊆ s := by
-  sorry
+  exact Set.empty_subset s
+  -- intro a
+  -- change False → a ∈ s
+  -- exact False.elim
 
 example : s ⊆ Set.univ := by
-  sorry
+  exact Set.subset_univ s
+  -- intro a
+  -- change a ∈ s → True
+  -- intro ha
+  -- trivial
 
 example : s ⊆ t → t ⊆ s → s = t := by
-  sorry
+  exact fun a a_1 ↦ Set.Subset.antisymm a a_1
+  -- intro hST hTS
+  -- ext a
+  -- constructor
+  -- · intro hS
+  --   exact hST hS
+  -- · intro hT
+  --   exact hTS hT
+  -- specialize hST a (does work cos implicit)
+  -- but you can do @hST to make it explicit?
 
 example : s ∪ s = s := by
   sorry
@@ -302,7 +335,20 @@ example : (s ∪ t)ᶜ = sᶜ ∩ tᶜ := by
   sorry
 
 example : (s ∩ t)ᶜ = sᶜ ∪ tᶜ := by
-  sorry
+  ext a
+  constructor
+  · intro hSTc
+    by_cases h : a∈s
+    · right
+      intro hT
+      exact hSTc ⟨h, hT⟩
+    · left
+      exact h
+  · intro hSTc hST
+    rcases hSTc with hSc | hTc
+    · exact hSc hST.1
+    · exact hTc hST.2
+
 
 end
 
@@ -326,7 +372,13 @@ example : id '' s = s := by
   sorry
 
 example : g ∘ f ⁻¹' u = f ⁻¹' (g ⁻¹' u) := by
-  sorry
+  ext y
+  constructor
+  · intro hGF
+    exact hGF
+  · intro h
+    exact h
+
 
 example : g ∘ f '' s = g '' (f '' s) := by
   sorry

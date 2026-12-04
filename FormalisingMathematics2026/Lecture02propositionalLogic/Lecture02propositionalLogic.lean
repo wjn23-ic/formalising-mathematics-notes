@@ -300,10 +300,11 @@ example : False → P := by
   ... this scratches all the wrong spots
 -/
 example : ¬ True → P := by
-  intro hTF
-  by_contra hP
-  apply hTF
-  exact trivial
+  intro hNT
+  by_contra
+  apply hNT
+  trivial
+
 
 /-
   ¬ False is False -> False which is True
@@ -356,3 +357,23 @@ example : ((Q → P) → P) → (Q → R) → (R → P) → P := by
   specialize hQR hQ
   specialize hRP hQR
   exact hRP
+
+example : (¬P ∧ ¬Q) → ¬(P ∨ Q) := by
+  intro hNPNQ -- premise
+  rcases hNPNQ with ⟨hNP, hNQ⟩
+  by_contra hPQ
+  rcases hPQ with h1 | h2
+  · exact hNP h1
+  · exact hNQ h2
+
+--¬(p → q) and p∧¬q
+example : ¬(P → Q) → (P ∧ ¬Q) := by
+  intro hNPQ
+  by_contra hNPNQ
+  apply hNPQ
+  intro hP
+  by_contra
+  apply hNPNQ
+  constructor
+  · exact hP
+  · exact this
