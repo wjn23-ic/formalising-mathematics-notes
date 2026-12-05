@@ -109,13 +109,108 @@ def optUpdate [Fintype A] [Nonempty A] (V : S → ℝ) (s : S) : ℝ :=
 def policyUpdate [Fintype A] (π : Policy S A) (V : S → ℝ) (s : S) : ℝ :=
   ∑ a : A, π.prob s a * actionValue M V s a
 
-lemma average_is_bounded {t : Finset A} : t ⊂ t := by
-  sorry
 
-lemma max_diff_still_less {t : Finset A} : t ⊂ t := by
-  sorry
+/-- API lemma 1: averages stay bounded. -/
+lemma average_is_bounded {ι : Type*} (s : Finset ι) (p x : ι → ℝ) (c : ℝ)
+    (hp : ∀ i ∈ s, 0 ≤ p i) (hsum : ∑ i ∈ s, p i = 1)
+    (hx : ∀ i ∈ s, |x i| ≤ c) :
+    |∑ i ∈ s, p i * x i| ≤ c := by
+  calc |∑ i ∈ s, p i * x i|
+      ≤ ∑ i ∈ s, |p i * x i| := Finset.abs_sum_le_sum_abs _ _
+    _ = ∑ i ∈ s, p i * |x i| := by
+        apply Finset.sum_congr rfl
+        intro i hi
+        rw [abs_mul, abs_of_nonneg (hp i hi)]
+    _ ≤ ∑ i ∈ s, p i * c := by
+        apply Finset.sum_le_sum
+        intro i hi
+        exact mul_le_mul_of_nonneg_left (hx i hi) (hp i hi)
+    _ = c := by rw [← Finset.sum_mul, hsum, one_mul]
 
-lemma average_preserves_order {t : Finset A} : t ⊂ t := by
-  sorry
+/-- API lemma 2: a max moves by at most the biggest change in its inputs. -/
+lemma max_diff_still_less [Fintype A] [Nonempty A] (f g : A → ℝ) (c : ℝ)
+    (h : ∀ a, |f a - g a| ≤ c) :
+    |Finset.univ.sup' Finset.univ_nonempty f
+      - Finset.univ.sup' Finset.univ_nonempty g| ≤ c := by
+  suffices key : ∀ f' g' : A → ℝ, (∀ a, |f' a - g' a| ≤ c) →
+      Finset.univ.sup' Finset.univ_nonempty f'
+        ≤ Finset.univ.sup' Finset.univ_nonempty g' + c by
+    rw [abs_sub_le_iff]
+    constructor
+    · linarith [key f g h]
+    · linarith [key g f (fun a => by rw [abs_sub_comm]; exact h a)]
+  intro f' g' h'
+  apply Finset.sup'_le
+  intro a _
+  suffices h2 : g' a ≤ Finset.univ.sup' Finset.univ_nonempty g' by
+    linarith [(abs_le.mp (h' a)).2] -- can also push both inside linarith
+  exact Finset.le_sup' g' (Finset.mem_univ a)
+
+/-- API lemma 3: averages preserve order. -/
+lemma average_preserves_order {ι : Type*} (s : Finset ι) (p x y : ι → ℝ)
+    (hp : ∀ i ∈ s, 0 ≤ p i) (hxy : ∀ i ∈ s, x i ≤ y i) :
+    ∑ i ∈ s, p i * x i ≤ ∑ i ∈ s, p i * y i := by
+  apply Finset.sum_le_sum
+  intro i hi
+  exact mul_le_mul_of_nonneg_left (hxy i hi) (hp i hi)
+
+/-- Sup-norm distance: d(V, W) = max_s |V s - W s|. -/
+def d [Nonempty S] (V W : S → ℝ) : ℝ :=
+  Finset.univ.sup' Finset.univ_nonempty (fun s => |V s - W s|)
+
+/-- Each pointwise gap is at most d(V, W). -/
+lemma abs_sub_le_d [Nonempty S] (V W : S → ℝ) (s : S) :
+    |V s - W s| ≤ d V W :=
+  Finset.le_sup' (fun s => |V s - W s|) (Finset.mem_univ s)
+
+/-- Lemma 1 (Action values): |q_V(s,a) - q_W(s,a)| ≤ γ d(V,W). -/
+lemma actionValue_diff [Nonempty S] (V W : S → ℝ) (s : S) (a : A) :
+    |M.actionValue V s a - M.actionValue W s a| ≤ M.γ * d V W := by
+  calc |M.actionValue V s a - M.actionValue W s a|
+      = |M.γ * ∑ s', M.prob s a s' * (V s' - W s')| := by
+        unfold actionValue
+        rw [← Finset.sum_sub_distrib, Finset.mul_sum]
+        congr 1
+        apply Finset.sum_congr rfl
+        intro s' _
+        ring
+    _ = M.γ * |∑ s', M.prob s a s' * (V s' - W s')| := by
+        rw [abs_mul, abs_of_nonneg M.γ_nonneg]
+    _ ≤ M.γ * d V W := by
+        apply mul_le_mul_of_nonneg_left _ M.γ_nonneg
+        exact average_is_bounded Finset.univ (M.prob s a) (fun s' => V s' - W s')
+          (d V W) (fun s' _ => M.prob_nonneg s a s') (M.prob_sum_one s a)
+          (fun s' _ => abs_sub_le_d V W s')
+
+/-- Lemma 2 (Value iteration shrinks gaps): d(BV, BW) ≤ γ d(V,W). -/
+lemma optUpdate_contraction [Fintype A] [Nonempty A] [Nonempty S] (V W : S → ℝ) :
+    d (M.optUpdate V) (M.optUpdate W) ≤ M.γ * d V W := by
+  refine Finset.sup'_le _ _ ?_
+  intro s _
+  exact max_diff_still_less (fun a => M.actionValue V s a) (fun a => M.actionValue W s a)
+    (M.γ * d V W) (fun a => M.actionValue_diff V W s a)
+
+/-- Lemma 3 (Same for a fixed policy): d(B_π V, B_π W) ≤ γ d(V,W). -/
+lemma policyUpdate_contraction [Fintype A] [Nonempty S] (π : Policy S A)
+    (V W : S → ℝ) :
+    d (M.policyUpdate π V) (M.policyUpdate π W) ≤ M.γ * d V W := by
+  refine Finset.sup'_le _ _ ?_
+  intro s _
+  calc |M.policyUpdate π V s - M.policyUpdate π W s|
+      = |∑ a, π.prob s a * (M.actionValue V s a - M.actionValue W s a)| := by
+        unfold policyUpdate
+        rw [← Finset.sum_sub_distrib]
+        congr 1
+        apply Finset.sum_congr rfl
+        intro a _
+        ring
+    _ ≤ M.γ * d V W :=
+        average_is_bounded Finset.univ (π.prob s)
+          (fun a => M.actionValue V s a - M.actionValue W s a) (M.γ * d V W)
+          (fun a _ => π.prob_nonneg s a) (π.prob_sum_one s)
+          (fun a _ => M.actionValue_diff V W s a)
+
+-- should do a section header for existence, uniqueness, convergence?
+
+
 end MDP
-
