@@ -211,7 +211,7 @@ lemma policyUpdate_contraction [Fintype A] [Nonempty S] (π : Policy S A)
           (fun a _ => M.actionValue_diff V W s a)
 
 -- should do a section header for existence, uniqueness, convergence?
-section Generic
+section BanachTable
 variable [Nonempty S] (T : (S → ℝ) → (S → ℝ))
   (hT : ∀ V W, d (T V) (T W) ≤ M.γ * d V W)
 include hT
@@ -231,7 +231,7 @@ lemma stopping_of_d {Vstar : S → ℝ} (hfix : T Vstar = Vstar) (V : S → ℝ)
     {θ : ℝ} (h : d (T V) V < θ) :
     d (T V) Vstar ≤ M.γ * θ / (1 - M.γ) := by sorry
 
-end Generic
+end BanachTable
 
 /-- Banach for tables: any `T` with `d (T V) (T W) ≤ γ d V W` has a unique fixed
 point, and iterating `T` from any start converges to it at rate `γ^k`. -/
@@ -259,4 +259,137 @@ theorem theorem4 [Fintype A] [Nonempty S] (π : Policy S A) :
       ∀ k, d ((M.policyUpdate π)^[k] V0) Vπ ≤ M.γ ^ k * d V0 Vπ :=
   M.banach_tables (M.policyUpdate π) (M.policyUpdate_contraction π)
 
+lemma stopping_rule [Fintype A] [Nonempty A] [Nonempty S]
+    {Vstar : S → ℝ} (hfix : M.optUpdate Vstar = Vstar) (V0 : S → ℝ) (k : ℕ) {θ : ℝ}
+    (h : d (M.optUpdate^[k + 1] V0) (M.optUpdate^[k] V0) < θ) :
+    d (M.optUpdate^[k + 1] V0) Vstar ≤ M.γ * θ / (1 - M.γ) := by
+  rw [Function.iterate_succ_apply'] at h ⊢
+  exact M.stopping_of_d M.optUpdate M.optUpdate_contraction hfix _ h
+
+/-- Helper: q is monotone in the table (API lemma 3 and γ ≥ 0). -/
+lemma actionValue_mono {V W : S → ℝ} (hVW : ∀ s, V s ≤ W s) (s : S) (a : A) :
+    M.actionValue V s a ≤ M.actionValue W s a := by
+  unfold actionValue
+  exact average_preserves_order Finset.univ (M.prob s a)
+    (fun s' => M.reward s a s' + M.γ * V s')
+    (fun s' => M.reward s a s' + M.γ * W s')
+    (fun s' _ => M.prob_nonneg s a s')
+    (fun s' _ => add_le_add (le_rfl) (mul_le_mul_of_nonneg_left (hVW s') M.γ_nonneg))
+
+/-- Lemma 5 (Order is preserved), for B. -/
+lemma optUpdate_mono [Fintype A] [Nonempty A] {V W : S → ℝ}
+    (hVW : ∀ s, V s ≤ W s) (s : S) :
+    M.optUpdate V s ≤ M.optUpdate W s := by
+  unfold optUpdate
+  apply Finset.sup'_le
+  intro a _
+  exact le_trans (M.actionValue_mono hVW s a)
+    (Finset.le_sup' (fun a => M.actionValue W s a) (Finset.mem_univ a))
+
+/-- Lemma 5 (Order is preserved), for B_π. -/
+lemma policyUpdate_mono [Fintype A] (π : Policy S A) {V W : S → ℝ}
+    (hVW : ∀ s, V s ≤ W s) (s : S) :
+    M.policyUpdate π V s ≤ M.policyUpdate π W s := by
+  unfold policyUpdate
+  exact average_preserves_order Finset.univ (π.prob s)
+    (fun a => M.actionValue V s a) (fun a => M.actionValue W s a)
+    (fun a _ => π.prob_nonneg s a)
+    (fun a _ => M.actionValue_mono hVW s a)
+
+/-- Lemma 6 (Average ≤ max): B_π V ≤ B V. -/
+lemma policyUpdate_le_optUpdate [Fintype A] [Nonempty A] (π : Policy S A)
+    (V : S → ℝ) (s : S) :
+    M.policyUpdate π V s ≤ M.optUpdate V s := by
+  unfold policyUpdate optUpdate
+  calc ∑ a, π.prob s a * M.actionValue V s a
+      ≤ ∑ a, π.prob s a *
+          Finset.univ.sup' Finset.univ_nonempty (fun a => M.actionValue V s a) :=
+        average_preserves_order Finset.univ (π.prob s)
+          (fun a => M.actionValue V s a)
+          (fun _ => Finset.univ.sup' Finset.univ_nonempty (fun a => M.actionValue V s a))
+          (fun a _ => π.prob_nonneg s a)
+          (fun a _ => Finset.le_sup' (fun a => M.actionValue V s a) (Finset.mem_univ a))
+    _ = Finset.univ.sup' Finset.univ_nonempty (fun a => M.actionValue V s a) := by
+        rw [← Finset.sum_mul, π.prob_sum_one s, one_mul]
+
+/-- Helper: if V_π is fixed by B_π, then V_π ≤ B^k V_π for every k. -/
+lemma le_optUpdate_iterate [Fintype A] [Nonempty A] (π : Policy S A)
+    {Vπ : S → ℝ} (hπ : M.policyUpdate π Vπ = Vπ) (k : ℕ) :
+    ∀ s, Vπ s ≤ (M.optUpdate^[k] Vπ) s := by
+  induction k with
+  | zero => intro s; simp
+  | succ k ih =>
+    intro s
+    calc Vπ s = M.policyUpdate π Vπ s := (congrFun hπ s).symm
+      _ ≤ M.optUpdate Vπ s := M.policyUpdate_le_optUpdate π Vπ s
+      _ ≤ M.optUpdate (M.optUpdate^[k] Vπ) s := M.optUpdate_mono ih s
+      _ = (M.optUpdate^[k + 1] Vπ) s := by rw [Function.iterate_succ_apply']
+
+/-- Theorem 5 (No policy beats V*): V_π(s) ≤ V*(s). -/
+theorem policy_le_optimal [Fintype A] [Nonempty A] [Nonempty S] (π : Policy S A)
+    {Vπ Vstar : S → ℝ} (hπ : M.policyUpdate π Vπ = Vπ)
+    (hstar : M.optUpdate Vstar = Vstar) (s : S) :
+    Vπ s ≤ Vstar s :=
+  ge_of_tendsto'
+    ((tendsto_pi_nhds.mp (M.theorem3.2 Vstar hstar Vπ).1) s)
+    (fun k => M.le_optUpdate_iterate π hπ k s)
+
+/-- A maximising action for q_V(s, ·), chosen with `Finset.exists_max_image`. -/
+noncomputable def greedyAction [Fintype A] [Nonempty A] (V : S → ℝ) (s : S) : A :=
+  Classical.choose
+    (Finset.exists_max_image Finset.univ (fun a => M.actionValue V s a)
+      Finset.univ_nonempty)
+
+/-- The chosen action really does maximise q_V(s, ·). -/
+lemma actionValue_le_greedyAction [Fintype A] [Nonempty A] (V : S → ℝ) (s : S) (a : A) :
+    M.actionValue V s a ≤ M.actionValue V s (M.greedyAction V s) :=
+  (Classical.choose_spec
+    (Finset.exists_max_image Finset.univ (fun a => M.actionValue V s a)
+      Finset.univ_nonempty)).2 a (Finset.mem_univ a)
+
+open Classical in
+/-- Definition 4 (Greedy policy): π_V(a | s) = 1 on the chosen action, 0 elsewhere. -/
+noncomputable def greedyPolicy [Fintype A] [Nonempty A] (V : S → ℝ) : Policy S A where
+  prob s a := if a = M.greedyAction V s then 1 else 0
+  prob_nonneg s a := by
+    split_ifs <;> norm_num
+  prob_sum_one s := by
+    simp
+
+open Classical in
+/-- Lemma 7: B_{π_V} V = B V. -/
+lemma greedyPolicy_update [Fintype A] [Nonempty A] (V : S → ℝ) (s : S) :
+    M.policyUpdate (M.greedyPolicy V) V s = M.optUpdate V s := by
+  unfold policyUpdate optUpdate
+  calc ∑ a, (M.greedyPolicy V).prob s a * M.actionValue V s a
+      = M.actionValue V s (M.greedyAction V s) := by
+        simp [greedyPolicy]
+    _ = Finset.univ.sup' Finset.univ_nonempty (fun a => M.actionValue V s a) :=
+        le_antisymm
+          (Finset.le_sup' (fun a => M.actionValue V s a) (Finset.mem_univ _))
+          (Finset.sup'_le _ _ (fun a _ => M.actionValue_le_greedyAction V s a))
+
+/-- Step 1: V* is left unchanged by B_π, where π = π_{V*}. -/
+lemma greedyPolicy_fixed [Fintype A] [Nonempty A] {Vstar : S → ℝ}
+    (hstar : M.optUpdate Vstar = Vstar) :
+    M.policyUpdate (M.greedyPolicy Vstar) Vstar = Vstar := by
+  funext s
+  rw [M.greedyPolicy_update Vstar s]
+  exact congrFun hstar s
+
+/-- Theorem 6 (V_{π_{V*}} = V*): the fixed point of B_π for π = π_{V*} is V*. -/
+theorem greedyPolicy_value [Fintype A] [Nonempty A] [Nonempty S] {Vstar : S → ℝ}
+    (hstar : M.optUpdate Vstar = Vstar) {Vπ : S → ℝ}
+    (hπ : M.policyUpdate (M.greedyPolicy Vstar) Vπ = Vπ) :
+    Vπ = Vstar :=
+  (M.theorem4 (M.greedyPolicy Vstar)).1.unique hπ (M.greedyPolicy_fixed hstar)
+
+/-- Theorem 6 (optimality): V_{π'}(s) ≤ V_{π_{V*}}(s) for every policy π'. -/
+theorem greedyPolicy_optimal [Fintype A] [Nonempty A] [Nonempty S] {Vstar : S → ℝ}
+    (hstar : M.optUpdate Vstar = Vstar) {Vπ : S → ℝ}
+    (hπ : M.policyUpdate (M.greedyPolicy Vstar) Vπ = Vπ)
+    (π' : Policy S A) {Vπ' : S → ℝ} (hπ' : M.policyUpdate π' Vπ' = Vπ') (s : S) :
+    Vπ' s ≤ Vπ s := by
+  rw [M.greedyPolicy_value hstar hπ]
+  exact M.policy_le_optimal π' hπ' hstar s
 end MDP
