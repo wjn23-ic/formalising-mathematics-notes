@@ -211,6 +211,91 @@ lemma policyUpdate_contraction [Fintype A] [Nonempty S] (π : Policy S A)
           (fun a _ => M.actionValue_diff V W s a)
 
 -- should do a section header for existence, uniqueness, convergence?
+/-- d is nonnegative. -/
+lemma d_nonneg [Nonempty S] (V W : S → ℝ) : 0 ≤ d V W :=
+  (abs_nonneg _).trans (abs_sub_le_d V W (Classical.arbitrary S))
 
+/-- Our `d` is Mathlib's sup-metric on `S → ℝ`. -/
+lemma dist_eq_d [Nonempty S] (V W : S → ℝ) : dist V W = d V W := by
+  apply le_antisymm
+  · apply (dist_pi_le_iff (d_nonneg V W)).2
+    intro s
+    rw [Real.dist_eq]
+    exact abs_sub_le_d V W s
+  · refine Finset.sup'_le _ _ ?_
+    intro s _
+    rw [← Real.dist_eq]
+    exact dist_le_pi_dist V W s
+
+/-- B is a contraction in Mathlib's sense, with constant γ. -/
+lemma optUpdate_contracting [Fintype A] [Nonempty A] [Nonempty S] :
+    ContractingWith ⟨M.γ, M.γ_nonneg⟩ M.optUpdate :=
+  ⟨NNReal.coe_lt_coe.mp (by simpa using M.γ_lt_one),
+   LipschitzWith.of_dist_le_mul (fun V W => by
+     rw [dist_eq_d, dist_eq_d]
+     exact M.optUpdate_contraction V W)⟩
+
+/-- Uniqueness: two fixed points of B are equal. -/
+lemma fixed_unique [Fintype A] [Nonempty A] [Nonempty S] {V W : S → ℝ}
+    (hV : M.optUpdate V = V) (hW : M.optUpdate W = W) : V = W := by
+  suffices h0 : d V W ≤ 0 by
+    exact dist_eq_zero.mp
+      (le_antisymm (by rw [dist_eq_d]; exact h0) dist_nonneg)
+  suffices hle : d V W ≤ M.γ * d V W by
+    nlinarith [d_nonneg V W, M.γ_lt_one]
+  calc d V W
+      = d (M.optUpdate V) (M.optUpdate W) := by rw [hV, hW]
+    _ ≤ M.γ * d V W := M.optUpdate_contraction V W
+
+/-- The rate: d(B^k V₀, V*) ≤ γ^k d(V₀, V*). -/
+lemma iterate_dist_le [Fintype A] [Nonempty A] [Nonempty S] {Vstar : S → ℝ}
+    (hfix : M.optUpdate Vstar = Vstar) (V0 : S → ℝ) (k : ℕ) :
+    d (M.optUpdate^[k] V0) Vstar ≤ M.γ ^ k * d V0 Vstar := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    calc d (M.optUpdate^[k + 1] V0) Vstar
+        = d (M.optUpdate (M.optUpdate^[k] V0)) (M.optUpdate Vstar) := by
+          rw [Function.iterate_succ_apply', hfix]
+      _ ≤ M.γ * d (M.optUpdate^[k] V0) Vstar :=
+          M.optUpdate_contraction _ _
+      _ ≤ M.γ * (M.γ ^ k * d V0 Vstar) :=
+          mul_le_mul_of_nonneg_left ih M.γ_nonneg
+      _ = M.γ ^ (k + 1) * d V0 Vstar := by ring
+
+/-- Theorem 3 (existence and uniqueness): B has exactly one fixed table V*. -/
+theorem exists_unique_fixedPoint [Fintype A] [Nonempty A] [Nonempty S] :
+    ∃! Vstar : S → ℝ, M.optUpdate Vstar = Vstar :=
+  ⟨ContractingWith.fixedPoint M.optUpdate M.optUpdate_contracting,
+   ContractingWith.fixedPoint_isFixedPt M.optUpdate_contracting,
+   fun W hW => M.fixed_unique (V := W) hW
+     (ContractingWith.fixedPoint_isFixedPt M.optUpdate_contracting)⟩
+
+/-- Banach for tables: any `T` with `d (T V) (T W) ≤ γ d V W` has a unique fixed
+point, and iterating `T` from any start converges to it at rate `γ^k`. -/
+theorem banach_tables [Nonempty S] (T : (S → ℝ) → (S → ℝ))
+    (hT : ∀ V W, d (T V) (T W) ≤ M.γ * d V W) :
+    (∃! Vstar : S → ℝ, T Vstar = Vstar) ∧
+    ∀ Vstar : S → ℝ, T Vstar = Vstar → ∀ V0 : S → ℝ,
+      Filter.Tendsto (fun k => T^[k] V0) Filter.atTop (nhds Vstar) ∧
+      ∀ k, d (T^[k] V0) Vstar ≤ M.γ ^ k * d V0 Vstar :=
+  sorry
+--  ⟨M.exists_unique_of_d T hT, fun _ hfix V0 => M.converges_of_d T hT hfix V0⟩
+
+/-- Theorem 3 (V*). -/
+theorem theorem3 [Fintype A] [Nonempty A] [Nonempty S] :
+    (∃! Vstar : S → ℝ, M.optUpdate Vstar = Vstar) ∧
+    ∀ Vstar, M.optUpdate Vstar = Vstar → ∀ V0,
+      Filter.Tendsto (fun k => M.optUpdate^[k] V0) Filter.atTop (nhds Vstar) ∧
+      ∀ k, d (M.optUpdate^[k] V0) Vstar ≤ M.γ ^ k * d V0 Vstar :=
+  M.banach_tables M.optUpdate M.optUpdate_contraction
+
+/-- Theorem 4 (Vπ). -/
+theorem theorem4 [Fintype A] [Nonempty S] (π : Policy S A) :
+    (∃! Vπ : S → ℝ, M.policyUpdate π Vπ = Vπ) ∧
+    ∀ Vπ, M.policyUpdate π Vπ = Vπ → ∀ V0,
+      Filter.Tendsto (fun k => (M.policyUpdate π)^[k] V0) Filter.atTop (nhds Vπ) ∧
+      ∀ k, d ((M.policyUpdate π)^[k] V0) Vπ ≤ M.γ ^ k * d V0 Vπ :=
+  M.banach_tables (M.policyUpdate π) (M.policyUpdate_contraction π)
 
 end MDP
