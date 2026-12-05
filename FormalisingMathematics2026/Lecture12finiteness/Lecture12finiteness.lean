@@ -53,6 +53,24 @@ example {α : Type*} : Finset α := ∅
 example {α : Type*} (a : α) : Finset α := {a}
 example {α : Type*} [DecidableEq α] (s t : Finset α) : Finset α := s ∪ t
 
+-- we can write defs like executable functions
+def f (n : ℕ) : ℕ := n + 1
+#eval f 2
+-- Multiset was written in a way to make it computable, enabling defs like:
+#check Multiset.add
+#eval ({1, 2, 3} : Multiset ℕ) + ({5, 7, 9} : Multiset ℕ)
+#eval ({2, 3} : Multiset ℕ) ∩ ({1, 2} : Multiset ℕ)
+-- we can only compute an intersection if we have a way to chk if the two things
+-- are equal or not. thats why in def Multiset.inter we find DecidableEq
+
+open Classical in
+noncomputable def n : ℕ := if ∃ x : ℕ, x = x then 1 else 0
+-- noncomputable: dont try to generate C code for this cos you can't
+-- tactic classical in a proof -  'we're not trying to generate code'
+-- lets you avoid the weird DecidableEq thing (?)
+
+--#eval ({1} : Multiset ℕ) ∩ ({n} : Multiset ℕ)
+
 /-
 The `[DecidableEq α]` has to do with how `Finset α` is defined.
 
@@ -69,7 +87,7 @@ not, because there is no algorithm for checking whether two (infinite)
 equivalence classes of (infinite) Cauchy sequences are equal.
 
 For formalizing mathematics, we usually do not care whether our operations
-are compuable, so we can either assume `[DecidableEq α]` or use the tactic
+are computable, so we can either assume `[DecidableEq α]` or use the tactic
 `classical` inside a proof or write `open Classical` at the top of the file.
 
 One other related quirk of `Finset` is that it has poor definitional equality.
